@@ -1,6 +1,6 @@
 // Cache-first service worker so the game works offline once loaded.
 // Bump CACHE when you change any file so installed copies update.
-const CACHE = 'head-drop-v1';
+const CACHE = 'head-drop-v2';
 const FILES = [
   './',
   './index.html',
