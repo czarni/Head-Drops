@@ -294,16 +294,17 @@
   }
 
   // ---------------------------------------------------------------- state
-  var best = parseInt(load('hdrop.best', '0'), 10) || 0;
+  var best = parseInt(load('hdrop.bestpts', '0'), 10) || 0;   // best score in points
   var S = {
     mode: 'menu',        // menu | playing | paused | gameover | board
     heads: [], plats: [], items: [], parts: [], debris: [], bgdots: [],
-    depth: 0, bonus: 0, time: 0, runTime: 0,
+    depth: 0, bonus: 0, points: 0, floaters: [], time: 0, runTime: 0,
     slowT: 0, rushT: 0, nextY: 0, prevCenter: W / 2, platCount: 0,
     shake: 0, flash: 0, overT: 0, newBest: false, toast: '', toastT: 0
   };
 
-  function score() { return Math.floor(S.depth / 12) + S.bonus; }
+  function dist() { return Math.floor(S.depth / 12); }                 // distance in meters
+  function score() { return S.points + S.bonus; }                      // points: +10 per platform dropped through, plus pickups
   function difficulty() { return Math.min(1, S.depth / 9000); }
   function baseSpeed() { return 48 + 112 * (1 - Math.exp(-S.depth / 7000)); }
 
@@ -361,7 +362,7 @@
 
   function newGame() {
     S.heads = []; S.plats = []; S.items = []; S.parts = []; S.debris = [];
-    S.depth = 0; S.bonus = 0; S.time = 0; S.runTime = 0; S.slowT = 0; S.rushT = 0;
+    S.depth = 0; S.bonus = 0; S.points = 0; S.floaters = []; S.time = 0; S.runTime = 0; S.slowT = 0; S.rushT = 0;
     S.shake = 0; S.flash = 0; S.overT = 0; S.newBest = false; S.toast = ''; S.toastT = 0;
     S.prevCenter = W / 2; S.platCount = 0;
     S.heads.push(makeHead(W / 2 - 34, 110, 18));
@@ -489,6 +490,7 @@
       if (h.x > W - h.r) { h.x = W - h.r; h.vx = -Math.abs(h.vx) * 0.3; }
 
       var prevBottom = h.y + h.r;
+      var prevCy = h.y;
       h.vy = Math.min(h.vy + G * dt, MAX_FALL);
       h.y += h.vy * dt;
       var bottom = h.y + h.r;
@@ -511,6 +513,16 @@
         if (push) h.vx += push * 520 * dt;
       } else {
         h.standing = null;
+      }
+      // +10 points the first time any head drops through a platform
+      if (!h.standing) {
+        for (j = 0; j < S.plats.length; j++) {
+          var dp = S.plats[j];
+          if (!dp.passed && prevCy <= dp.prevY + PLAT_T / 2 && h.y > dp.y + PLAT_T / 2) {
+            dp.passed = true; S.points += 10;
+            S.floaters.push({ x: h.x, y: h.y - h.r, t: 0, txt: '+10' });
+          }
+        }
       }
       if (h.squash > 0) h.squash = Math.max(0, h.squash - dt * 2);
       h.blink -= dt; if (h.blink < -0.12) h.blink = rand(1.5, 4.5);
@@ -552,6 +564,10 @@
       d.vy += 900 * dt; d.y += d.vy * dt; d.x += d.vx * dt; d.rot += d.rv * dt;
       if (d.y > H + 120) S.debris.splice(i, 1);
     }
+    for (i = S.floaters.length - 1; i >= 0; i--) {
+      S.floaters[i].t += dt; S.floaters[i].y -= 38 * dt;
+      if (S.floaters[i].t > 0.9) S.floaters.splice(i, 1);
+    }
     for (i = S.parts.length - 1; i >= 0; i--) {
       var q = S.parts[i];
       q.vy += 500 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt;
@@ -568,7 +584,7 @@
     if (S.mode === 'playing' && S.heads.length === 0) {
       S.mode = 'gameover'; S.overT = 0;
       var sc = score();
-      if (sc > best) { best = sc; S.newBest = true; store('hdrop.best', String(best)); }
+      if (sc > best) { best = sc; S.newBest = true; store('hdrop.bestpts', String(best)); }
       sfx.over();
       onGameOver(sc);
     }
@@ -822,7 +838,8 @@
 
   function drawHUD() {
     var ty = safeTop + 15;
-    textStroke(score() + ' m', 12, ty, 17, '#fff', 'left');
+    textStroke(score() + ' pts', 12, ty, 17, '#fff', 'left');
+    text(dist() + ' m', 12, CEIL + 16, 13, 'rgba(255,255,255,0.75)', 'left', '700');
     textStroke('Heads: ' + S.heads.length, W - 12, ty, 15, '#ffd23f', 'right');
     // power-up timers
     var bx = W / 2 - 38;
@@ -877,7 +894,7 @@
     textStroke('DROP', W / 2, CEIL + 134, 58, '#ff7b54');
     text('Tilt your phone to roll the heads.', W / 2, CEIL + 190, 15, '#e8e6ff', 'center', '600');
     text('Drop through the gaps. Dodge the spikes!', W / 2, CEIL + 212, 15, '#e8e6ff', 'center', '600');
-    text('Best: ' + best + ' m', W / 2, hy + 52, 20, '#fff');
+    text('Best: ' + best + ' pts', W / 2, hy + 52, 20, '#fff');
     button('TAP TO PLAY', hy + 104, 220);
     UI = {};
     if (LB_ON) {
@@ -925,7 +942,7 @@
         var medal = r === 0 ? '#ffd23f' : (r === 1 ? '#d9dbe8' : (r === 2 ? '#e09b5b' : '#cfcaf5'));
         text(String(r + 1), 40, y, 15, medal, 'center', '800');
         text(String(LB.rows[r].name), 62, y, 16, mine ? '#ffe28a' : '#fff', 'left', '700');
-        text(LB.rows[r].score + ' m', W - 34, y, 16, '#fff', 'right', '800');
+        text(LB.rows[r].score + ' pts', W - 34, y, 16, '#fff', 'right', '800');
       }
     }
     button('BACK', H - 44, 160);
@@ -948,6 +965,12 @@
       var q = S.parts[i];
       ctx.globalAlpha = clamp(q.life / q.max, 0, 1);
       ctx.fillStyle = q.c; ctx.fillRect(q.x - q.s / 2, q.y - q.s / 2, q.s, q.s);
+    }
+    ctx.globalAlpha = 1;
+    for (i = 0; i < S.floaters.length; i++) {
+      var fl = S.floaters[i];
+      ctx.globalAlpha = clamp(1 - fl.t / 0.9, 0, 1);
+      textStroke(fl.txt, fl.x, fl.y, 16, '#ffe28a');
     }
     ctx.globalAlpha = 1;
     drawCeiling();
@@ -985,16 +1008,17 @@
         overlay(clamp(S.overT * 0.9, 0, 0.7));
         if (S.overT > 0.3) {
           textStroke('POPPED!', W / 2, H / 2 - 90, 46, '#ff7b54');
-          textStroke(score() + ' m', W / 2, H / 2 - 30, 52, '#fff');
-          text(S.newBest ? 'New best!' : 'Best: ' + best + ' m', W / 2, H / 2 + 20, 20, S.newBest ? '#ffd23f' : '#cfcaf5');
+          textStroke(score() + ' pts', W / 2, H / 2 - 30, 48, '#fff');
+          text('Distance: ' + dist() + ' m', W / 2, H / 2 + 8, 16, '#cfcaf5', 'center', '700');
+          text(S.newBest ? 'New best!' : 'Best: ' + best + ' pts', W / 2, H / 2 + 34, 18, S.newBest ? '#ffd23f' : '#cfcaf5');
           UI = {};
           if (S.overT > 0.7) {
             if (LB_ON) {
-              if (LB.status === 'noname') linkText('Tap here to enter your name & save', H / 2 + 52, 15, '#ffe28a', 'save');
-              else if (LB.status === 'saving') text('Saving score\u2026', W / 2, H / 2 + 52, 15, '#e8e6ff', 'center', '600');
-              else if (LB.status === 'queued') text('Offline \u2014 will save when connected', W / 2, H / 2 + 52, 14, '#ffb4a2', 'center', '700');
-              else if (LB.status === 'rejected') text('Score not accepted (too soon, or invalid)', W / 2, H / 2 + 52, 14, '#ffb4a2', 'center', '700');
-              else if (LB.status === 'saved') text(LB.rank ? 'Rank #' + LB.rank + ' in ' + room : 'Score saved in ' + room, W / 2, H / 2 + 52, 16, '#a9e7ff', 'center', '800');
+              if (LB.status === 'noname') linkText('Tap here to enter your name & save', H / 2 + 64, 15, '#ffe28a', 'save');
+              else if (LB.status === 'saving') text('Saving score\u2026', W / 2, H / 2 + 64, 15, '#e8e6ff', 'center', '600');
+              else if (LB.status === 'queued') text('Offline \u2014 will save when connected', W / 2, H / 2 + 64, 14, '#ffb4a2', 'center', '700');
+              else if (LB.status === 'rejected') text('Score not accepted (too soon, or invalid)', W / 2, H / 2 + 64, 14, '#ffb4a2', 'center', '700');
+              else if (LB.status === 'saved') text(LB.rank ? 'Rank #' + LB.rank + ' in ' + room : 'Score saved in ' + room, W / 2, H / 2 + 64, 16, '#a9e7ff', 'center', '800');
             }
             button('PLAY AGAIN', H / 2 + 104, 220);
             if (LB_ON) button2('LEADERBOARD', H / 2 + 160, 200, 'board');
