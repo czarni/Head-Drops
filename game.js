@@ -298,7 +298,7 @@
   var S = {
     mode: 'menu',        // menu | playing | paused | gameover | board
     heads: [], plats: [], items: [], parts: [], debris: [], bgdots: [],
-    depth: 0, bonus: 0, points: 0, floaters: [], time: 0, runTime: 0,
+    depth: 0, bonus: 0, points: 0, floaters: [], boost: 1, time: 0, runTime: 0,
     slowT: 0, rushT: 0, nextY: 0, prevCenter: W / 2, platCount: 0,
     shake: 0, flash: 0, overT: 0, newBest: false, toast: '', toastT: 0
   };
@@ -362,7 +362,7 @@
 
   function newGame() {
     S.heads = []; S.plats = []; S.items = []; S.parts = []; S.debris = [];
-    S.depth = 0; S.bonus = 0; S.points = 0; S.floaters = []; S.time = 0; S.runTime = 0; S.slowT = 0; S.rushT = 0;
+    S.depth = 0; S.bonus = 0; S.points = 0; S.floaters = []; S.boost = 1; S.time = 0; S.runTime = 0; S.slowT = 0; S.rushT = 0;
     S.shake = 0; S.flash = 0; S.overT = 0; S.newBest = false; S.toast = ''; S.toastT = 0;
     S.prevCenter = W / 2; S.platCount = 0;
     S.heads.push(makeHead(W / 2 - 34, 110, 18));
@@ -462,8 +462,21 @@
     if (S.mode === 'playing') S.runTime += dt;
     var mult = S.slowT > 0 ? 0.5 : (S.rushT > 0 ? 1.8 : 1);
     if (S.mode === 'gameover') mult = 0.3;
-    var scroll = baseSpeed() * mult * dt;
-    if (S.mode === 'playing') S.depth += scroll;
+    var baseScroll = baseSpeed() * mult * dt;
+    // Catch-up: when every head is airborne in the lower half of the screen (just dropped off the
+    // last platform, or after a bomb), scroll faster so the next platform arrives without a long wait.
+    var waiting = S.mode === 'playing' && S.heads.length > 0;
+    if (waiting) {
+      var topY = 1e9;
+      for (var wi = 0; wi < S.heads.length; wi++) {
+        if (S.heads[wi].standing) { waiting = false; break; }
+        if (S.heads[wi].y < topY) topY = S.heads[wi].y;
+      }
+      if (waiting && topY < H * 0.5) waiting = false;
+    }
+    S.boost += ((waiting ? 3.5 : 1) - S.boost) * Math.min(1, dt * 8);
+    var scroll = baseScroll * S.boost;
+    if (S.mode === 'playing') S.depth += baseScroll;     // distance and difficulty ignore the catch-up
     var tilt = S.mode === 'playing' ? getTilt() : 0;
     var i, j;
 
