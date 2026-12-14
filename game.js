@@ -47,7 +47,7 @@
   var LB_ON = !!(CFG.supabaseUrl && CFG.supabaseKey);
   var playerName = load('hdrop.name', '');
   var room = load('hdrop.room', 'GLOBAL');
-  var LB = { tab: 'all', rows: [], loading: false, error: '', status: '', rank: 0, req: 0, scroll: 0, vel: 0, maxScroll: 0 };
+  var LB = { tab: 'all', rows: [], loading: false, error: '', status: '', rank: 0, req: 0, err: '', scroll: 0, vel: 0, maxScroll: 0 };
 
   function cleanName(s) { return String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16); }
   function cleanRoom(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); }
@@ -64,7 +64,14 @@
     var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 8000);
     return fetch(CFG.supabaseUrl.replace(/\/+$/, '') + '/rest/v1/' + path, opts).then(function (r) {
       clearTimeout(timer);
-      if (!r.ok) { var e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+      if (!r.ok) {
+        return r.text().then(function (t) {
+          var msg = '';
+          try { msg = JSON.parse(t).message || ''; } catch (x) { msg = String(t || '').slice(0, 80); }
+          var e = new Error('HTTP ' + r.status); e.status = r.status; e.detail = msg;
+          throw e;
+        });
+      }
       return r;
     }, function (e) { clearTimeout(timer); throw e; });
   }
@@ -100,6 +107,8 @@
         .then(function () { var r = pendingGet(); r.shift(); pendingSet(r); return next(); },
           function (err) {
             // A rejected score (bad data, rate limit) is dropped; network/server trouble is retried later.
+            LB.err = err ? ((err.status ? 'HTTP ' + err.status + ' ' : '') + String(err.detail || err.message || 'network error').replace('new row violates check constraint', 'violates').replace('new row violates row-level security policy', 'blocked by security policy')) : 'unknown error';
+            try { console.warn('Leaderboard save failed:', LB.err); } catch (x) {}
             if (err && err.status >= 400 && err.status < 500 && err.status !== 429) {
               rejected = true;
               var r = pendingGet(); r.shift(); pendingSet(r); return next();
@@ -126,7 +135,7 @@
   }
 
   function doSubmit(sc) {
-    LB.status = 'saving'; LB.rank = 0;
+    LB.status = 'saving'; LB.rank = 0; LB.err = '';
     submitScore(sc, S.runTime).then(function (res) {
       LB.status = res === 'ok' ? 'saved' : (res === 'rejected' ? 'rejected' : 'queued');
       LB.tab = 'all';
@@ -1205,8 +1214,8 @@
             if (LB_ON) {
               if (LB.status === 'noname') linkText('Tap here to enter your name & save', H / 2 + 64, 15, '#ffe28a', 'save');
               else if (LB.status === 'saving') text('Saving score\u2026', W / 2, H / 2 + 64, 15, '#e8e6ff', 'center', '600');
-              else if (LB.status === 'queued') text('Offline \u2014 will save when connected', W / 2, H / 2 + 64, 14, '#ffb4a2', 'center', '700');
-              else if (LB.status === 'rejected') text('Score not accepted (too soon, or invalid)', W / 2, H / 2 + 64, 14, '#ffb4a2', 'center', '700');
+              else if (LB.status === 'queued') text('Not saved yet \u2014 will retry: ' + String(LB.err || 'offline').slice(0, 34), W / 2, H / 2 + 64, 11, '#ffb4a2', 'center', '700');
+              else if (LB.status === 'rejected') text('Not accepted: ' + String(LB.err || 'invalid').slice(0, 44), W / 2, H / 2 + 64, 11, '#ffb4a2', 'center', '700');
               else if (LB.status === 'saved') text(LB.rank ? 'Rank #' + LB.rank + ' in ' + room : 'Score saved in ' + room, W / 2, H / 2 + 64, 16, '#a9e7ff', 'center', '800');
             }
             button('PLAY AGAIN', H / 2 + 104, 220);
