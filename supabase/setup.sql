@@ -5,11 +5,11 @@ create table if not exists public.scores (
   id         bigint generated always as identity primary key,
   room       text    not null default 'GLOBAL' check (room ~ '^[A-Z0-9]{3,12}$'),
   name       text    not null check (char_length(name) between 1 and 16),
-  score      integer not null check (score between 1 and 50000),
+  score      integer not null check (score between 1 and 500000),
   duration   real    not null check (duration >= 1 and duration <= 7200),
   created_at timestamptz not null default now(),
-  -- Cheat check: the game scrolls at most ~24 m/s, plus small bonuses.
-  constraint score_plausible check (score <= duration * 28 + 60)
+  -- Cheat check: at most ~170 points per second of play (6 heads dropping through platforms at top speed), plus a little slack.
+  constraint score_plausible check (score <= duration * 170 + 300)
 );
 
 create index if not exists scores_room_score_idx on public.scores (room, score desc);

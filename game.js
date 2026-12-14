@@ -333,6 +333,7 @@
   }
 
   // ---------------------------------------------------------------- state
+  var tapTipSeen = load('hdrop.taptip', '0') === '1';
   var best = parseInt(load('hdrop.bestpts', '0'), 10) || 0;   // best score in points
   var S = {
     mode: 'menu',        // menu | playing | paused | gameover | board
@@ -413,7 +414,7 @@
     }
   }
 
-  function toast(msg) { S.toast = msg; S.toastT = 1.4; }
+  function toast(msg, secs) { S.toast = msg; S.toastT = secs || 1.4; }
 
   // ---------------------------------------------------------------- effects
   function burst(x, y, color, n, speed) {
@@ -566,12 +567,12 @@
       } else {
         h.standing = null;
       }
-      // +10 points the first time any head drops through a platform
+      // +10 points every time a head drops through a platform, so more heads means more points
       if (!h.standing) {
         for (j = 0; j < S.plats.length; j++) {
           var dp = S.plats[j];
-          if (!dp.passed && prevCy <= dp.prevY + PLAT_T / 2 && h.y > dp.y + PLAT_T / 2) {
-            dp.passed = true; S.points += 10;
+          if (prevCy <= dp.prevY + PLAT_T / 2 && h.y > dp.y + PLAT_T / 2) {
+            S.points += 10;
             S.floaters.push({ x: h.x, y: h.y - h.r, t: 0, txt: '+10' });
           }
         }
@@ -584,12 +585,6 @@
         popHead(h);
         heads.splice(i, 1);
         continue;
-      }
-      // power-ups
-      for (j = S.items.length - 1; j >= 0; j--) {
-        var it = S.items[j];
-        var dx = it.x - h.x, dy = it.y - h.y, rr = h.r + 14;
-        if (dx * dx + dy * dy < rr * rr) { S.items.splice(j, 1); collect(h, it); }
       }
     }
     // soft head-vs-head separation (horizontal)
@@ -624,6 +619,16 @@
       var q = S.parts[i];
       q.vy += 500 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt;
       if (q.life <= 0) S.parts.splice(i, 1);
+    }
+
+    // one-time hint, since power-ups only respond to taps
+    if (!tapTipSeen && S.mode === 'playing') {
+      for (i = 0; i < S.items.length; i++) {
+        if (S.items[i].y < H - 50 && S.items[i].y > CEIL + 40) {
+          tapTipSeen = true; store('hdrop.taptip', '1'); toast('Tap power-ups to use them!', 2.6);
+          break;
+        }
+      }
     }
 
     // timers
@@ -913,6 +918,11 @@
     ctx.restore();
     ctx.lineWidth = 2; ctx.strokeStyle = '#fff';
     ctx.beginPath(); ctx.arc(cx, cy, 14, 0, 6.2832); ctx.stroke();
+    // pulsing ring: "tap me"
+    var pulse = (it.t * 1.6) % 1;
+    ctx.globalAlpha = 0.6 * (1 - pulse); ctx.lineWidth = 2; ctx.strokeStyle = '#fff';
+    ctx.beginPath(); ctx.arc(cx, cy, 14 + pulse * 12, 0, 6.2832); ctx.stroke();
+    ctx.globalAlpha = 1;
     ctx.fillStyle = '#fff'; ctx.strokeStyle = '#fff';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     if (it.type === 'plus') {

@@ -10,12 +10,12 @@ iPhone's home screen like an app (a PWA), so no Mac, Xcode or Apple developer ac
 - **Tilt** the phone left/right to roll the heads. Tilt is calibrated to how you're holding the phone each time a game starts.
 - Heads ride up on the platforms. Roll them off through a gap before they reach the spikes.
 - Larger heads need a clear gap, and two-gap rows get narrower as you go deeper.
-- Power-ups (roll a head into them, or just tap them):
+- Power-ups only work when you **tap** them (heads roll right through them):
   - **+** extra head (up to 6)
   - **Turtle** slow motion for 6 seconds
   - **Bomb** shatters every platform on screen
   - **Skull** speeds the world up for 5 seconds (risky!)
-- **Scoring:** you earn **10 points** each time a head drops through a platform, plus bonus points for some power-ups. The distance you've fallen is shown in meters under your score. The leaderboard ranks by points.
+- **Scoring:** every head earns **10 points** each time it drops through a platform, so more heads means more points. Some power-ups add bonus points. The distance you've fallen is shown in meters under your score. The leaderboard ranks by points.
 - **Cat mode:** tap the "Enable cat mode" button on the menu to turn the heads into seven different cats (tabby, grey, black, calico, white, siamese, tuxedo). They meow when they pop. The setting is remembered on the device.
 - The game ends when every head has popped. Best score is saved on the device, and optionally to an online leaderboard (see below).
 
