@@ -19,43 +19,37 @@ iPhone's home screen like an app (a PWA), so no Mac, Xcode or Apple developer ac
 
 Desktop testing: arrow keys / A / D to steer, Space or Enter to start. If there is no tilt sensor, touching the left or right half of the screen steers.
 
-## Put it on GitHub and host it free
+## Host it free on GitHub Pages
 
-1. Create a new GitHub repo (for example `head-drop`) and push these files to the `main` branch:
-   ```
-   git init
-   git add .
-   git commit -m "Head Drop"
-   git branch -M main
-   git remote add origin git@github.com:YOUR-USER/head-drop.git
-   git push -u origin main
-   ```
-2. In the repo on GitHub: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-3. The included workflow (`.github/workflows/pages.yml`) deploys on every push. After the first run
-   finishes (Actions tab, about a minute) the game is live at
-   `https://YOUR-USER.github.io/head-drop/`.
+1. Create a GitHub repo (for example `head-drop`) and push these files to the `main` branch, including the hidden `.github` folder if you want the workflow option below.
+2. In the repo, go to **Settings → Pages → Build and deployment** and pick one source:
+   - **Deploy from a branch**: choose `main` and `/ (root)`. This is the simplest option and needs no workflow.
+   - **GitHub Actions**: uses the included workflow (`.github/workflows/pages.yml`), which deploys on every push.
+3. After about a minute the game is live at `https://YOUR-USER.github.io/REPO-NAME/` (the repo name is case-sensitive).
 
 Hosting over HTTPS matters: iOS only exposes the motion sensors to secure (https) pages, so a plain
-`http://` address on your home network will load the game but tilt won't work.
+`http://` address on a home network will load the game but tilt won't work. GitHub Pages and most other static hosts provide HTTPS.
 
-## Install on her iPhone
+## Install on an iPhone or iPad
 
-1. Open the GitHub Pages link in **Safari** (it must be Safari, not Chrome).
+1. Open the hosted link in **Safari** (it must be Safari, not Chrome).
 2. Tap **Share → Add to Home Screen → Add**.
-3. Launch it from the new icon. On the first tap of "Tap to play", iOS asks for motion access: tap **Allow**.
-   (If it was denied by accident: delete the icon, reinstall it, and allow when asked.)
+3. Launch the game from the new icon. On the first tap of "Tap to play", iOS asks for motion access: tap **Allow**.
+   (If it was denied by accident, delete the icon, reinstall it, and allow when asked.)
 4. It works offline after the first load.
+
+Android: open the link in Chrome and choose **Install app** (or **Add to Home screen**) from the menu.
 
 ## Updating
 
 Edit the files, then bump `CACHE` in `sw.js` (for example `head-drop-v2`) so installed copies pick up the change, and push.
 
-## Local testing on your Linux machine
+## Local testing
 
 ```
 python3 -m http.server 8000
 ```
-Then open http://localhost:8000. Tilt will not work on the phone over plain http, but keyboard and mouse do.
+Then open http://localhost:8000. Tilt will not work on a phone over plain http, but keyboard and mouse do.
 
 ## Files
 
