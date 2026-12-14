@@ -10,7 +10,7 @@ iPhone's home screen like an app (a PWA), so no Mac, Xcode or Apple developer ac
 - **Tilt** the phone left/right to roll the heads. Tilt is calibrated to how you're holding the phone each time a game starts.
 - Heads ride up on the platforms. Roll them off through a gap before they reach the spikes.
 - Larger heads need a clear gap, and two-gap rows get narrower as you go deeper.
-- Power-ups (touch them with a head):
+- Power-ups (roll a head into them, or just tap them):
   - **+** extra head (up to 6)
   - **Turtle** slow motion for 6 seconds
   - **Bomb** shatters every platform on screen

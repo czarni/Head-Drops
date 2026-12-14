@@ -108,8 +108,26 @@
     var r = canvas.getBoundingClientRect();
     return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
   }
+  // Tapping a power-up activates it (using the nearest head for "extra head").
+  function tapItem(x, y) {
+    if (S.mode !== 'playing' || !S.heads.length) return;
+    var bestI = -1, bestD = 40 * 40;
+    for (var i = 0; i < S.items.length; i++) {
+      var dx = S.items[i].x - x, dy = S.items[i].y - y, d = dx * dx + dy * dy;
+      if (d < bestD) { bestD = d; bestI = i; }
+    }
+    if (bestI < 0) return;
+    var it = S.items.splice(bestI, 1)[0];
+    var h = S.heads[0], hd = 1e9;
+    for (var k = 0; k < S.heads.length; k++) {
+      var ex = S.heads[k].x - it.x, ey = S.heads[k].y - it.y, ed = ex * ex + ey * ey;
+      if (ed < hd) { hd = ed; h = S.heads[k]; }
+    }
+    collect(h, it);
+  }
   canvas.addEventListener('pointerdown', function (e) {
     var p = toLogical(e); pointerDown = true; pointerX = p.x;
+    tapItem(p.x, p.y);
   });
   canvas.addEventListener('pointermove', function (e) {
     if (pointerDown) pointerX = toLogical(e).x;
