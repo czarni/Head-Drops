@@ -21,17 +21,6 @@ iPhone's home screen like an app (a PWA), so no Mac, Xcode or Apple developer ac
 
 Desktop testing: arrow keys / A / D to steer, Space or Enter to start. If there is no tilt sensor, touching the left or right half of the screen steers.
 
-## Host it free on GitHub Pages
-
-1. Create a GitHub repo (for example `head-drop`) and push these files to the `main` branch, including the hidden `.github` folder if you want the workflow option below.
-2. In the repo, go to **Settings → Pages → Build and deployment** and pick one source:
-   - **Deploy from a branch**: choose `main` and `/ (root)`. This is the simplest option and needs no workflow.
-   - **GitHub Actions**: uses the included workflow (`.github/workflows/pages.yml`), which deploys on every push.
-3. After about a minute the game is live at `https://YOUR-USER.github.io/REPO-NAME/` (the repo name is case-sensitive).
-
-Hosting over HTTPS matters: iOS only exposes the motion sensors to secure (https) pages, so a plain
-`http://` address on a home network will load the game but tilt won't work. GitHub Pages and most other static hosts provide HTTPS.
-
 ## Install on an iPhone or iPad
 
 1. Open the hosted link in **Safari** (it must be Safari, not Chrome).
