@@ -992,33 +992,55 @@
     text(str, W / 2, y, size, color, 'center', '700');
     var w = ctx.measureText(str).width;
     ctx.fillStyle = color; ctx.globalAlpha = 0.5; ctx.fillRect(W / 2 - w / 2, y + size * 0.62, w, 1); ctx.globalAlpha = 1;
-    if (rectName) setRect(rectName, W / 2, y, Math.max(w + 24, 120), 34);
+    if (rectName) setRect(rectName, W / 2, y, Math.max(w + 24, 120), 24);
   }
 
   function drawMenu() {
     drawBackground();
     drawCeiling();
     var t = performance.now() / 1000;
-    var hy = H * 0.5;
-    // demo heads bouncing
-    for (var i = 0; i < 7; i++) {
-      var hh = { x: 36 + i * 48, y: hy + Math.sin(t * 2.2 + i) * 14, r: [14, 18, 24][i % 3], style: i, color: COLORS[i], vx: Math.cos(t + i) * 80, squash: 0, blink: 1 };
-      drawHead(hh);
+    var top = CEIL;
+    // Everything is stacked up from the bottom so the buttons can never overlap,
+    // whatever the screen height. If space runs short, the tagline and then the
+    // decorative heads are dropped.
+    var pillY = H - 56;
+    var roomY = pillY - 40, nameY = roomY - 24, lbY = nameY - 40;
+    var playY = LB_ON ? lbY - 50 : pillY - 60;
+    var bestY = playY - 50, hy = bestY - 54;
+    var compact = H < 700;
+    var titleSize = compact ? 46 : 58;
+    var titleA = top + (compact ? 46 : 78), titleB = top + (compact ? 92 : 134);
+    var showTag = true, tagEnd = top + (compact ? 158 : 222);
+    if (hy - 38 < tagEnd) { showTag = false; tagEnd = titleB + 34; }
+    var showHeads = hy - 38 >= tagEnd;
+
+    if (showHeads) {
+      for (var i = 0; i < 7; i++) {
+        var hh = { x: 36 + i * 48, y: hy + Math.sin(t * 2.2 + i) * 14, r: [14, 18, 24][i % 3], style: i, color: COLORS[i], vx: Math.cos(t + i) * 80, squash: 0, blink: 1 };
+        drawHead(hh);
+      }
     }
-    textStroke('HEAD', W / 2, CEIL + 78, 58, '#ffd23f');
-    textStroke('DROP', W / 2, CEIL + 134, 58, '#ff7b54');
-    text('Tilt your phone to roll the heads.', W / 2, CEIL + 190, 15, '#e8e6ff', 'center', '600');
-    text('Drop through the gaps. Dodge the spikes!', W / 2, CEIL + 212, 15, '#e8e6ff', 'center', '600');
-    text('Best: ' + best + ' pts', W / 2, hy + 52, 20, '#fff');
-    button('TAP TO PLAY', hy + 104, 220);
+    textStroke('HEAD', W / 2, titleA, titleSize, '#ffd23f');
+    textStroke('DROP', W / 2, titleB, titleSize, '#ff7b54');
+    if (showTag) {
+      if (compact) {
+        text('Tilt your phone to roll the heads.', W / 2, top + 128, 13, '#e8e6ff', 'center', '600');
+        text('Drop through the gaps. Dodge the spikes!', W / 2, top + 146, 13, '#e8e6ff', 'center', '600');
+      } else {
+        text('Tilt your phone to roll the heads.', W / 2, top + 190, 15, '#e8e6ff', 'center', '600');
+        text('Drop through the gaps. Dodge the spikes!', W / 2, top + 212, 15, '#e8e6ff', 'center', '600');
+      }
+    }
+    text('Best: ' + best + ' pts', W / 2, bestY, 20, '#fff');
+    button('TAP TO PLAY', playY, 220);
     UI = {};
     if (LB_ON) {
-      button2('LEADERBOARD', hy + 160, 200, 'board');
-      linkText(playerName ? 'Player: ' + playerName : 'Tap to set your name', hy + 208, 14, '#ffe28a', 'name');
-      linkText('Room: ' + room, hy + 232, 14, '#a9e7ff', 'room');
+      button2('LEADERBOARD', lbY, 200, 'board');
+      linkText(playerName ? 'Player: ' + playerName : 'Tap to set your name', nameY, 14, '#ffe28a', 'name');
+      linkText('Room: ' + room, roomY, 14, '#a9e7ff', 'room');
     }
-    pill(soundOn ? 'Sound: ON' : 'Sound: OFF', W / 2 - 108, H - 56, 100, 'sound', false);
-    pill((catMode ? '\uD83D\uDC31 Disable cat mode' : '\uD83D\uDC31 Enable cat mode'), W / 2 + 52, H - 56, 196, 'cat', catMode);
+    pill(soundOn ? 'Sound: ON' : 'Sound: OFF', W / 2 - 108, pillY, 100, 'sound', false);
+    pill((catMode ? '🐱 Disable cat mode' : '🐱 Enable cat mode'), W / 2 + 52, pillY, 196, 'cat', catMode);
     if (tiltDenied) text('Motion access was denied — touch left/right side to steer.', W / 2, H - 22, 11, '#ffb4a2', 'center', '600');
     else text('Tip: lock portrait orientation. Tilt is calibrated each game.', W / 2, H - 22, 11, 'rgba(255,255,255,0.5)', 'center', '600');
   }
