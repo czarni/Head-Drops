@@ -419,9 +419,13 @@
     burst(it.x, it.y, '#ffffff', 10, 160);
     if (it.type === 'plus') {
       if (S.heads.length < MAX_HEADS) {
-        var nh = makeHead(clamp(h.x + rand(-20, 20), 20, W - 20), h.y - 20);
-        nh.vy = -120;
+        // Appear where the power-up was, resting just above the platform it sat on,
+        // and never inside the spike zone.
+        var nr = pick(SIZES);
+        var nh = makeHead(clamp(it.x, nr + 4, W - nr - 4), 0, nr);
+        nh.y = Math.max(it.y + 18 - nr, CEIL + nr + 14);
         S.heads.push(nh);
+        burst(nh.x, nh.y, nh.color, 14, 180);
         toast('Extra head!');
       } else { S.bonus += 25; toast('+25'); }
       sfx.plus();
