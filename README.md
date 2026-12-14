@@ -16,6 +16,7 @@ iPhone's home screen like an app (a PWA), so no Mac, Xcode or Apple developer ac
   - **Bomb** shatters every platform on screen
   - **Skull** speeds the world up for 5 seconds (risky!)
 - **Scoring:** you earn **10 points** each time a head drops through a platform, plus bonus points for some power-ups. The distance you've fallen is shown in meters under your score. The leaderboard ranks by points.
+- **Cat mode:** tap the "Enable cat mode" button on the menu to turn the heads into seven different cats (tabby, grey, black, calico, white, siamese, tuxedo). They meow when they pop. The setting is remembered on the device.
 - The game ends when every head has popped. Best score is saved on the device, and optionally to an online leaderboard (see below).
 
 Desktop testing: arrow keys / A / D to steer, Space or Enter to start. If there is no tilt sensor, touching the left or right half of the screen steers.
