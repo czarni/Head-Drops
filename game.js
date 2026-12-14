@@ -47,7 +47,7 @@
   var LB_ON = !!(CFG.supabaseUrl && CFG.supabaseKey);
   var playerName = load('hdrop.name', '');
   var room = load('hdrop.room', 'GLOBAL');
-  var LB = { tab: 'all', rows: [], loading: false, error: '', status: '', rank: 0, req: 0 };
+  var LB = { tab: 'all', rows: [], loading: false, error: '', status: '', rank: 0, req: 0, scroll: 0, vel: 0, maxScroll: 0 };
 
   function cleanName(s) { return String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16); }
   function cleanRoom(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); }
@@ -227,6 +227,7 @@
   window.addEventListener('keydown', function (e) {
     if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
     if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+    if (S.mode === 'board' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { LB.scroll += e.key === 'ArrowDown' ? 56 : -56; LB.vel = 0; e.preventDefault(); return; }
     if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) handleTap(W / 2, H / 2, true);
   });
   window.addEventListener('keyup', function (e) {
@@ -255,18 +256,42 @@
     }
     collect(h, it);
   }
+  // Leaderboard list: drag (touch or mouse) or mouse wheel to scroll, with a little momentum.
+  var drag = null, boardDragged = false;
   canvas.addEventListener('pointerdown', function (e) {
     var p = toLogical(e); pointerDown = true; pointerX = p.x;
+    if (S.mode === 'board') { drag = { y0: p.y, last: p.y, t: performance.now(), moved: false }; boardDragged = false; LB.vel = 0; }
     tapItem(p.x, p.y);
   });
   canvas.addEventListener('pointermove', function (e) {
-    if (pointerDown) pointerX = toLogical(e).x;
+    var p = toLogical(e);
+    if (pointerDown) pointerX = p.x;
+    if (drag && S.mode === 'board') {
+      if (!drag.moved && Math.abs(p.y - drag.y0) > 6) { drag.moved = true; boardDragged = true; }
+      if (drag.moved) {
+        var now = performance.now(), dtm = Math.max(1, now - drag.t) / 1000, dy = p.y - drag.last;
+        LB.scroll -= dy;
+        LB.vel = LB.vel * 0.6 + (-dy / dtm) * 0.4;
+        drag.last = p.y; drag.t = now;
+      }
+    }
   });
-  function pointerUp() { pointerDown = false; }
+  canvas.addEventListener('wheel', function (e) {
+    if (S.mode !== 'board') return;
+    e.preventDefault();
+    LB.scroll += e.deltaY * (e.deltaMode === 1 ? 24 : 1) / scale;
+    LB.vel = 0;
+  }, { passive: false });
+  function pointerUp() {
+    pointerDown = false;
+    if (drag && drag.moved && performance.now() - drag.t > 120) LB.vel = 0;   // finger paused before lifting: no fling
+    drag = null;
+  }
   canvas.addEventListener('pointerup', pointerUp);
   canvas.addEventListener('pointercancel', pointerUp);
   canvas.addEventListener('pointerleave', pointerUp);
   canvas.addEventListener('click', function (e) {
+    if (boardDragged) { boardDragged = false; return; }   // that was a scroll, not a tap
     var p = toLogical(e);
     handleTap(p.x, p.y, false);
   });
@@ -1062,24 +1087,41 @@
       setRect(tabs[i][2], tabs[i][3], ty, 112, 40);
     }
     var top = ty + 40, rowH = 28;
-    var maxRows = Math.max(3, Math.min(15, Math.floor((H - top - 90) / rowH)));
+    var viewBottom = H - 84, viewH = viewBottom - top;
+    if (!LB.rows.length) { LB.scroll = 0; LB.vel = 0; }
+    LB.maxScroll = Math.max(0, LB.rows.length * rowH - viewH + 6);
+    LB.scroll = clamp(LB.scroll, 0, LB.maxScroll);
     if (LB.loading && !LB.rows.length) {
-      text('Loading…', W / 2, top + 60, 18, '#e8e6ff', 'center', '600');
+      text('Loading\u2026', W / 2, top + 60, 18, '#e8e6ff', 'center', '600');
     } else if (LB.error && !LB.rows.length) {
       text(LB.error, W / 2, top + 60, 16, '#ffb4a2', 'center', '700');
       text('Check your connection and try again.', W / 2, top + 84, 13, '#e8e6ff', 'center', '600');
     } else if (!LB.rows.length) {
-      text('No scores yet — be the first!', W / 2, top + 60, 17, '#e8e6ff', 'center', '700');
+      text('No scores yet \u2014 be the first!', W / 2, top + 60, 17, '#e8e6ff', 'center', '700');
     } else {
       var me = playerName.toLowerCase();
-      for (var r = 0; r < Math.min(maxRows, LB.rows.length); r++) {
-        var y = top + r * rowH + rowH / 2;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, top, W, viewH); ctx.clip();
+      for (var r = 0; r < LB.rows.length; r++) {
+        var y = top + r * rowH + rowH / 2 - LB.scroll;
+        if (y < top - rowH || y > viewBottom + rowH) continue;
         var mine = String(LB.rows[r].name).toLowerCase() === me;
         if (mine) { ctx.fillStyle = 'rgba(255,210,63,0.22)'; rr(18, y - 13, W - 36, 26, 8); ctx.fill(); }
         var medal = r === 0 ? '#ffd23f' : (r === 1 ? '#d9dbe8' : (r === 2 ? '#e09b5b' : '#cfcaf5'));
         text(String(r + 1), 40, y, 15, medal, 'center', '800');
         text(String(LB.rows[r].name), 62, y, 16, mine ? '#ffe28a' : '#fff', 'left', '700');
         text(LB.rows[r].score + ' pts', W - 34, y, 16, '#fff', 'right', '800');
+      }
+      ctx.restore();
+      if (LB.maxScroll > 0) {          // scrollbar
+        var barH = Math.max(28, viewH * viewH / (LB.rows.length * rowH + 6));
+        var barY = top + (viewH - barH) * (LB.scroll / LB.maxScroll);
+        ctx.fillStyle = 'rgba(255,255,255,0.35)'; rr(W - 8, barY, 4, barH, 2); ctx.fill();
+        if (LB.scroll < LB.maxScroll - 4) {        // soft fade hint at the bottom edge
+          var fg = ctx.createLinearGradient(0, viewBottom - 26, 0, viewBottom);
+          fg.addColorStop(0, 'rgba(30,20,60,0)'); fg.addColorStop(1, 'rgba(30,20,60,0.75)');
+          ctx.fillStyle = fg; ctx.fillRect(0, viewBottom - 26, W, 26);
+        }
       }
     }
     button('BACK', H - 44, 160);
@@ -1173,6 +1215,11 @@
     if (!(dt > 0) || dt > 0.25) dt = STEP;
     acc += dt;
     while (acc >= STEP) { step(STEP); acc -= STEP; }
+    if (S.mode === 'board' && !drag && Math.abs(LB.vel) > 8) {
+      LB.scroll += LB.vel * dt;
+      LB.vel *= Math.pow(0.04, dt);
+      if (LB.scroll <= 0 || LB.scroll >= LB.maxScroll) LB.vel = 0;
+    }
     render();
     requestAnimationFrame(frame);
   }
@@ -1184,5 +1231,5 @@
   requestAnimationFrame(function (ts) { last = ts; requestAnimationFrame(frame); });
 
   // test hook
-  window.__hdrop = { getUI: function () { return UI; }, LB: LB, S: S, step: step, startGame: startGame, getTilt: getTilt, score: score, makePlatform: makePlatform };
+  window.__hdrop = { openBoard: openBoard, getUI: function () { return UI; }, LB: LB, S: S, step: step, startGame: startGame, getTilt: getTilt, score: score, makePlatform: makePlatform };
 })();

@@ -46,7 +46,7 @@ Android: open the link in Chrome and choose **Install app** (or **Add to Home sc
 
 The game can post scores to a free [Supabase](https://supabase.com) project so friends can compete.
 Players choose a name and a **room code**: everyone who enters the same code sees the same board
-(leave it as `GLOBAL` for the public board). There are All-time and This-week tabs, one row per player.
+(leave it as `GLOBAL` for the public board). There are All-time and This-week tabs, one row per player, and the list scrolls through the top 50 (drag, flick, mouse wheel or arrow keys).
 Without setup the game works exactly as before, just with no leaderboard button.
 
 1. Create a free Supabase project.
