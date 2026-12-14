@@ -29,6 +29,122 @@
   function store(key, val) { try { localStorage.setItem(key, val); } catch (e) {} }
   function load(key, def) { try { var v = localStorage.getItem(key); return v === null ? def : v; } catch (e) { return def; } }
 
+  // ---------------------------------------------------------------- leaderboard (Supabase REST)
+  var CFG = window.HDROP_CONFIG || {};
+  var LB_ON = !!(CFG.supabaseUrl && CFG.supabaseKey);
+  var playerName = load('hdrop.name', '');
+  var room = load('hdrop.room', 'GLOBAL');
+  var LB = { tab: 'all', rows: [], loading: false, error: '', status: '', rank: 0, req: 0 };
+
+  function cleanName(s) { return String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16); }
+  function cleanRoom(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); }
+
+  function lbFetch(path, opts) {
+    opts = opts || {};
+    var headers = { 'apikey': CFG.supabaseKey, 'Content-Type': 'application/json' };
+    // Legacy anon keys are JWTs and also go in Authorization; new publishable keys must not.
+    if (CFG.supabaseKey.indexOf('eyJ') === 0) headers['Authorization'] = 'Bearer ' + CFG.supabaseKey;
+    for (var k in (opts.headers || {})) headers[k] = opts.headers[k];
+    opts.headers = headers;
+    var ctl = ('AbortController' in window) ? new AbortController() : null;
+    if (ctl) opts.signal = ctl.signal;
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 8000);
+    return fetch(CFG.supabaseUrl.replace(/\/+$/, '') + '/rest/v1/' + path, opts).then(function (r) {
+      clearTimeout(timer);
+      if (!r.ok) { var e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+      return r;
+    }, function (e) { clearTimeout(timer); throw e; });
+  }
+
+  function loadBoard(cb) {
+    if (!LB_ON) return;
+    var my = ++LB.req;
+    LB.loading = true; LB.error = '';
+    var view = LB.tab === 'week' ? 'best_scores_week' : 'best_scores';
+    lbFetch(view + '?select=name,score&room=eq.' + encodeURIComponent(room) + '&order=score.desc,name.asc&limit=50')
+      .then(function (r) { return r.json(); })
+      .then(function (rows) {
+        if (my !== LB.req) return;
+        LB.rows = rows; LB.loading = false;
+        if (cb) cb(rows);
+      })
+      .catch(function () { if (my !== LB.req) return; LB.loading = false; LB.error = 'Could not load scores'; });
+  }
+
+  function pendingGet() { try { return JSON.parse(load('hdrop.pending', '[]')) || []; } catch (e) { return []; } }
+  function pendingSet(a) { store('hdrop.pending', JSON.stringify(a.slice(-5))); }
+
+  var flushing = null;
+  // Resolves to 'ok', 'rejected' (server refused a score), or 'offline' (will retry later).
+  function flushPending() {
+    if (!LB_ON) return Promise.resolve('offline');
+    if (flushing) return flushing;
+    var rejected = false;
+    function next() {
+      var q = pendingGet();
+      if (!q.length) return Promise.resolve(rejected ? 'rejected' : 'ok');
+      return lbFetch('scores', { method: 'POST', headers: { 'Prefer': 'return=minimal' }, body: JSON.stringify(q[0]) })
+        .then(function () { var r = pendingGet(); r.shift(); pendingSet(r); return next(); },
+          function (err) {
+            // A rejected score (bad data, rate limit) is dropped; network/server trouble is retried later.
+            if (err && err.status >= 400 && err.status < 500 && err.status !== 429) {
+              rejected = true;
+              var r = pendingGet(); r.shift(); pendingSet(r); return next();
+            }
+            return 'offline';
+          });
+    }
+    flushing = next().then(function (res) { flushing = null; return res; }, function () { flushing = null; return 'offline'; });
+    return flushing;
+  }
+
+  function submitScore(sc, dur) {
+    if (!LB_ON || !playerName || sc <= 0) return Promise.resolve('offline');
+    var q = pendingGet();
+    q.push({ room: room, name: playerName, score: sc, duration: Math.max(1, Math.round(dur * 10) / 10) });
+    pendingSet(q);
+    return flushPending();
+  }
+
+  function rankOf(rows) {
+    var me = playerName.toLowerCase();
+    for (var i = 0; i < rows.length; i++) if (String(rows[i].name).toLowerCase() === me) return i + 1;
+    return 0;
+  }
+
+  function doSubmit(sc) {
+    LB.status = 'saving'; LB.rank = 0;
+    submitScore(sc, S.runTime).then(function (res) {
+      LB.status = res === 'ok' ? 'saved' : (res === 'rejected' ? 'rejected' : 'queued');
+      LB.tab = 'all';
+      loadBoard(function (rows) { LB.rank = rankOf(rows); });
+    });
+  }
+
+  function onGameOver(sc) {
+    LB.status = ''; LB.rank = 0;
+    if (!LB_ON || sc <= 0) return;
+    if (!playerName) { LB.status = 'noname'; return; }
+    doSubmit(sc);
+  }
+
+  function askName() {
+    var v = window.prompt('Your name for the leaderboard (up to 16 characters):', playerName);
+    if (v === null) return false;
+    v = cleanName(v);
+    if (!v) return false;
+    playerName = v; store('hdrop.name', v);
+    return true;
+  }
+  function askRoom() {
+    var v = window.prompt('Room code (3-12 letters or numbers). Everyone who enters the same code shares a leaderboard. Use GLOBAL for the public board:', room);
+    if (v === null) return false;
+    v = cleanRoom(v);
+    if (v.length < 3) return false;
+    room = v; store('hdrop.room', v);
+    return true;
+  }
+
   // ---------------------------------------------------------------- sizing
   function measureSafeTop() {
     var probe = document.createElement('div');
@@ -180,9 +296,9 @@
   // ---------------------------------------------------------------- state
   var best = parseInt(load('hdrop.best', '0'), 10) || 0;
   var S = {
-    mode: 'menu',        // menu | playing | paused | gameover
+    mode: 'menu',        // menu | playing | paused | gameover | board
     heads: [], plats: [], items: [], parts: [], debris: [], bgdots: [],
-    depth: 0, bonus: 0, time: 0,
+    depth: 0, bonus: 0, time: 0, runTime: 0,
     slowT: 0, rushT: 0, nextY: 0, prevCenter: W / 2, platCount: 0,
     shake: 0, flash: 0, overT: 0, newBest: false, toast: '', toastT: 0
   };
@@ -245,7 +361,7 @@
 
   function newGame() {
     S.heads = []; S.plats = []; S.items = []; S.parts = []; S.debris = [];
-    S.depth = 0; S.bonus = 0; S.time = 0; S.slowT = 0; S.rushT = 0;
+    S.depth = 0; S.bonus = 0; S.time = 0; S.runTime = 0; S.slowT = 0; S.rushT = 0;
     S.shake = 0; S.flash = 0; S.overT = 0; S.newBest = false; S.toast = ''; S.toastT = 0;
     S.prevCenter = W / 2; S.platCount = 0;
     S.heads.push(makeHead(W / 2 - 34, 110, 18));
@@ -338,6 +454,7 @@
       return;
     }
     S.time += dt;
+    if (S.mode === 'playing') S.runTime += dt;
     var mult = S.slowT > 0 ? 0.5 : (S.rushT > 0 ? 1.8 : 1);
     if (S.mode === 'gameover') mult = 0.3;
     var scroll = baseSpeed() * mult * dt;
@@ -449,6 +566,7 @@
       var sc = score();
       if (sc > best) { best = sc; S.newBest = true; store('hdrop.best', String(best)); }
       sfx.over();
+      onGameOver(sc);
     }
     if (S.mode === 'gameover') S.overT += dt;
   }
@@ -461,24 +579,57 @@
     sfx.start();
   }
 
-  var soundBtn = { x: W / 2 - 60, y: 0, w: 120, h: 32 };
+  // Tap targets, refreshed each frame by the draw functions: {x, y, w, h}
+  var UI = {};
+  function hit(r, x, y) { return !!r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h; }
+  function setRect(name, cx, cy, w, h) { UI[name] = { x: cx - w / 2, y: cy - h / 2, w: w, h: h }; }
+  var boardReturn = 'menu';
+
+  function openBoard(from) {
+    boardReturn = from;
+    S.mode = 'board';
+    LB.tab = 'all'; LB.rows = [];
+    loadBoard();
+  }
+
   var starting = false;
+  function beginRun() {
+    starting = true;
+    initAudio();
+    requestTilt().then(function () { starting = false; startGame(); });
+  }
+
   function handleTap(x, y, fromKey) {
     if (starting) return;
     if (S.mode === 'menu') {
-      if (!fromKey && x > soundBtn.x && x < soundBtn.x + soundBtn.w && y > soundBtn.y && y < soundBtn.y + soundBtn.h) {
-        soundOn = !soundOn; store('hdrop.sound', soundOn ? '1' : '0');
-        initAudio(); if (soundOn) sfx.item();
-        return;
+      if (!fromKey) {
+        if (hit(UI.sound, x, y)) {
+          soundOn = !soundOn; store('hdrop.sound', soundOn ? '1' : '0');
+          initAudio(); if (soundOn) sfx.item();
+          return;
+        }
+        if (LB_ON) {
+          if (hit(UI.name, x, y)) { askName(); return; }
+          if (hit(UI.room, x, y)) { if (askRoom()) { LB.rows = []; } return; }
+          if (hit(UI.board, x, y)) { openBoard('menu'); return; }
+        }
       }
-      starting = true;
-      initAudio();
-      requestTilt().then(function () { starting = false; startGame(); });
+      beginRun();
     } else if (S.mode === 'gameover') {
       if (S.overT < 0.7) return;
-      starting = true;
-      initAudio();
-      requestTilt().then(function () { starting = false; startGame(); });
+      if (!fromKey && LB_ON) {
+        if (LB.status === 'noname' && hit(UI.save, x, y)) {
+          if (askName()) doSubmit(score());
+          return;
+        }
+        if (hit(UI.board, x, y)) { openBoard('gameover'); return; }
+      }
+      beginRun();
+    } else if (S.mode === 'board') {
+      if (fromKey || hit(UI.back, x, y)) { S.mode = boardReturn; return; }
+      if (hit(UI.tabAll, x, y) && LB.tab !== 'all') { LB.tab = 'all'; LB.rows = []; loadBoard(); }
+      else if (hit(UI.tabWeek, x, y) && LB.tab !== 'week') { LB.tab = 'week'; LB.rows = []; loadBoard(); }
+      else if (hit(UI.room, x, y)) { if (askRoom()) { LB.rows = []; loadBoard(); } }
     } else if (S.mode === 'paused') {
       if (hasTilt) tiltZero = tiltRaw;
       S.mode = 'playing';
@@ -693,25 +844,88 @@
     ctx.restore();
   }
 
+  function button2(label, y, w, rectName) {
+    var x = W / 2 - w / 2;
+    ctx.fillStyle = 'rgba(255,255,255,0.16)'; rr(x, y - 19, w, 38, 19); ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.55)'; rr(x, y - 19, w, 38, 19); ctx.stroke();
+    text(label, W / 2, y + 1, 16, '#fff');
+    if (rectName) setRect(rectName, W / 2, y, w, 44);
+  }
+
+  function linkText(str, y, size, color, rectName) {
+    text(str, W / 2, y, size, color, 'center', '700');
+    var w = ctx.measureText(str).width;
+    ctx.fillStyle = color; ctx.globalAlpha = 0.5; ctx.fillRect(W / 2 - w / 2, y + size * 0.62, w, 1); ctx.globalAlpha = 1;
+    if (rectName) setRect(rectName, W / 2, y, Math.max(w + 24, 120), 34);
+  }
+
   function drawMenu() {
     drawBackground();
     drawCeiling();
     var t = performance.now() / 1000;
-    // demo heads bouncing along the bottom
+    var hy = H * 0.5;
+    // demo heads bouncing
     for (var i = 0; i < 7; i++) {
-      var hh = { x: 36 + i * 48, y: H * 0.62 + Math.sin(t * 2.2 + i) * 14, r: [14, 18, 24][i % 3], style: i, color: COLORS[i], vx: Math.cos(t + i) * 80, squash: 0, blink: 1 };
+      var hh = { x: 36 + i * 48, y: hy + Math.sin(t * 2.2 + i) * 14, r: [14, 18, 24][i % 3], style: i, color: COLORS[i], vx: Math.cos(t + i) * 80, squash: 0, blink: 1 };
       drawHead(hh);
     }
     textStroke('HEAD', W / 2, CEIL + 78, 58, '#ffd23f');
     textStroke('DROP', W / 2, CEIL + 134, 58, '#ff7b54');
     text('Tilt your phone to roll the heads.', W / 2, CEIL + 190, 15, '#e8e6ff', 'center', '600');
     text('Drop through the gaps. Dodge the spikes!', W / 2, CEIL + 212, 15, '#e8e6ff', 'center', '600');
-    text('Best: ' + best + ' m', W / 2, H * 0.62 + 66, 20, '#fff');
-    button('TAP TO PLAY', H * 0.62 + 120, 220);
-    soundBtn.x = W / 2 - 60; soundBtn.y = H - 70; soundBtn.w = 120; soundBtn.h = 32;
+    text('Best: ' + best + ' m', W / 2, hy + 52, 20, '#fff');
+    button('TAP TO PLAY', hy + 104, 220);
+    UI = {};
+    if (LB_ON) {
+      button2('LEADERBOARD', hy + 160, 200, 'board');
+      linkText(playerName ? 'Player: ' + playerName : 'Tap to set your name', hy + 208, 14, '#ffe28a', 'name');
+      linkText('Room: ' + room, hy + 232, 14, '#a9e7ff', 'room');
+    }
+    setRect('sound', W / 2, H - 54, 140, 40);
     text(soundOn ? 'Sound: ON' : 'Sound: OFF', W / 2, H - 54, 14, 'rgba(255,255,255,0.75)', 'center', '700');
     if (tiltDenied) text('Motion access was denied — touch left/right side to steer.', W / 2, H - 22, 11, '#ffb4a2', 'center', '600');
     else text('Tip: lock portrait orientation. Tilt is calibrated each game.', W / 2, H - 22, 11, 'rgba(255,255,255,0.5)', 'center', '600');
+  }
+
+  function drawBoard() {
+    drawBackground();
+    drawCeiling();
+    UI = {};
+    textStroke('LEADERBOARD', W / 2, CEIL + 34, 30, '#ffd23f');
+    linkText('Room: ' + room + '  (change)', CEIL + 66, 14, '#a9e7ff', 'room');
+    // tabs
+    var ty = CEIL + 104;
+    var tabs = [['All-time', 'all', 'tabAll', W / 2 - 62], ['This week', 'week', 'tabWeek', W / 2 + 62]];
+    for (var i = 0; i < tabs.length; i++) {
+      var on = LB.tab === tabs[i][1];
+      ctx.fillStyle = on ? 'rgba(255,210,63,0.95)' : 'rgba(255,255,255,0.14)';
+      rr(tabs[i][3] - 56, ty - 16, 112, 32, 16); ctx.fill();
+      text(tabs[i][0], tabs[i][3], ty + 1, 14, on ? '#3a2000' : '#fff');
+      setRect(tabs[i][2], tabs[i][3], ty, 112, 40);
+    }
+    var top = ty + 40, rowH = 28;
+    var maxRows = Math.max(3, Math.min(15, Math.floor((H - top - 90) / rowH)));
+    if (LB.loading && !LB.rows.length) {
+      text('Loading…', W / 2, top + 60, 18, '#e8e6ff', 'center', '600');
+    } else if (LB.error && !LB.rows.length) {
+      text(LB.error, W / 2, top + 60, 16, '#ffb4a2', 'center', '700');
+      text('Check your connection and try again.', W / 2, top + 84, 13, '#e8e6ff', 'center', '600');
+    } else if (!LB.rows.length) {
+      text('No scores yet — be the first!', W / 2, top + 60, 17, '#e8e6ff', 'center', '700');
+    } else {
+      var me = playerName.toLowerCase();
+      for (var r = 0; r < Math.min(maxRows, LB.rows.length); r++) {
+        var y = top + r * rowH + rowH / 2;
+        var mine = String(LB.rows[r].name).toLowerCase() === me;
+        if (mine) { ctx.fillStyle = 'rgba(255,210,63,0.22)'; rr(18, y - 13, W - 36, 26, 8); ctx.fill(); }
+        var medal = r === 0 ? '#ffd23f' : (r === 1 ? '#d9dbe8' : (r === 2 ? '#e09b5b' : '#cfcaf5'));
+        text(String(r + 1), 40, y, 15, medal, 'center', '800');
+        text(String(LB.rows[r].name), 62, y, 16, mine ? '#ffe28a' : '#fff', 'left', '700');
+        text(LB.rows[r].score + ' m', W - 34, y, 16, '#fff', 'right', '800');
+      }
+    }
+    button('BACK', H - 44, 160);
+    setRect('back', W / 2, H - 44, 180, 52);
   }
 
   function drawWorld() {
@@ -755,6 +969,8 @@
     }
     if (S.mode === 'menu') {
       drawMenu();
+    } else if (S.mode === 'board') {
+      drawBoard();
     } else {
       drawWorld();
       if (S.mode === 'paused') {
@@ -767,7 +983,18 @@
           textStroke('POPPED!', W / 2, H / 2 - 90, 46, '#ff7b54');
           textStroke(score() + ' m', W / 2, H / 2 - 30, 52, '#fff');
           text(S.newBest ? 'New best!' : 'Best: ' + best + ' m', W / 2, H / 2 + 20, 20, S.newBest ? '#ffd23f' : '#cfcaf5');
-          if (S.overT > 0.7) button('PLAY AGAIN', H / 2 + 90, 220);
+          UI = {};
+          if (S.overT > 0.7) {
+            if (LB_ON) {
+              if (LB.status === 'noname') linkText('Tap here to enter your name & save', H / 2 + 52, 15, '#ffe28a', 'save');
+              else if (LB.status === 'saving') text('Saving score\u2026', W / 2, H / 2 + 52, 15, '#e8e6ff', 'center', '600');
+              else if (LB.status === 'queued') text('Offline \u2014 will save when connected', W / 2, H / 2 + 52, 14, '#ffb4a2', 'center', '700');
+              else if (LB.status === 'rejected') text('Score not accepted (too soon, or invalid)', W / 2, H / 2 + 52, 14, '#ffb4a2', 'center', '700');
+              else if (LB.status === 'saved') text(LB.rank ? 'Rank #' + LB.rank + ' in ' + room : 'Score saved in ' + room, W / 2, H / 2 + 52, 16, '#a9e7ff', 'center', '800');
+            }
+            button('PLAY AGAIN', H / 2 + 104, 220);
+            if (LB_ON) button2('LEADERBOARD', H / 2 + 160, 200, 'board');
+          }
         }
       }
     }
@@ -787,9 +1014,10 @@
 
   resize();
   newGame();                    // gives the menu a populated world to draw from
+  if (LB_ON && playerName) flushPending();   // retry any scores saved while offline
   S.mode = 'menu';
   requestAnimationFrame(function (ts) { last = ts; requestAnimationFrame(frame); });
 
   // test hook
-  window.__hdrop = { S: S, step: step, startGame: startGame, getTilt: getTilt, score: score, makePlatform: makePlatform };
+  window.__hdrop = { getUI: function () { return UI; }, LB: LB, S: S, step: step, startGame: startGame, getTilt: getTilt, score: score, makePlatform: makePlatform };
 })();

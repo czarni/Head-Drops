@@ -1,10 +1,12 @@
-// Cache-first service worker so the game works offline once loaded.
-// Bump CACHE when you change any file so installed copies update.
-const CACHE = 'head-drop-v2';
+// Offline support. Network-first: online you always get the newest files,
+// offline you get the last copy that was saved. Requests to other sites
+// (such as the leaderboard server) are never touched.
+const CACHE = 'head-drop-v3';
 const FILES = [
   './',
   './index.html',
   './game.js',
+  './config.js',
   './manifest.webmanifest',
   './icons/icon-180.png',
   './icons/icon-192.png',
@@ -24,8 +26,18 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return;
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  if (new URL(req.url).origin !== self.location.origin) return;
   e.respondWith(
-    caches.match(e.request).then((hit) => hit || fetch(e.request).catch(() => caches.match('./index.html')))
+    fetch(req, { cache: 'no-cache' })
+      .then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy));
+        }
+        return res;
+      })
+      .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
   );
 });

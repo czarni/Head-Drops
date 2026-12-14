@@ -15,7 +15,7 @@ iPhone's home screen like an app (a PWA), so no Mac, Xcode or Apple developer ac
   - **Turtle** slow motion for 6 seconds
   - **Bomb** shatters every platform on screen
   - **Skull** speeds the world up for 5 seconds (risky!)
-- The game ends when every head has popped. Best score is saved on the device.
+- The game ends when every head has popped. Best score is saved on the device, and optionally to an online leaderboard (see below).
 
 Desktop testing: arrow keys / A / D to steer, Space or Enter to start. If there is no tilt sensor, touching the left or right half of the screen steers.
 
@@ -40,9 +40,35 @@ Hosting over HTTPS matters: iOS only exposes the motion sensors to secure (https
 
 Android: open the link in Chrome and choose **Install app** (or **Add to Home screen**) from the menu.
 
+## Leaderboard (optional)
+
+The game can post scores to a free [Supabase](https://supabase.com) project so friends can compete.
+Players choose a name and a **room code**: everyone who enters the same code sees the same board
+(leave it as `GLOBAL` for the public board). There are All-time and This-week tabs, one row per player.
+Without setup the game works exactly as before, just with no leaderboard button.
+
+1. Create a free Supabase project.
+2. Open **SQL Editor → New query**, paste the contents of `supabase/setup.sql`, and click **Run**.
+3. Open **Project Settings → API** and copy the **Project URL** and the **anon** (or *publishable*) key.
+4. Paste them into `config.js`:
+   ```js
+   window.HDROP_CONFIG = {
+     supabaseUrl: 'https://YOUR-PROJECT.supabase.co',
+     supabaseKey: 'YOUR-ANON-OR-PUBLISHABLE-KEY'
+   };
+   ```
+5. Commit and push. The key is meant to be public; the rules in `setup.sql` are what protect the data.
+
+What the database enforces: the public can only read and add scores (never edit or delete), names are
+1-16 characters, room codes are 3-12 letters/numbers, a score can't exceed what's possible for the run time
+(basic anti-cheat), and there are rate limits against spam. This stops casual cheating but isn't airtight;
+a determined person could still craft plausible scores. Delete bad rows in the Supabase **Table Editor**.
+
+Scores that can't be sent (offline) are kept on the device and sent the next time the game opens.
+
 ## Updating
 
-Edit the files, then bump `CACHE` in `sw.js` (for example `head-drop-v2`) so installed copies pick up the change, and push.
+Edit the files and push. Installed copies fetch the newest files whenever they're online (close and reopen the app once to pick up an update). Bump `CACHE` in `sw.js` only if you add or rename files.
 
 ## Local testing
 
@@ -54,5 +80,6 @@ Then open http://localhost:8000. Tilt will not work on a phone over plain http, 
 ## Files
 
 - `index.html`, `game.js`: the game (no build step, no dependencies)
+- `config.js`, `supabase/setup.sql`: optional leaderboard settings and database setup
 - `manifest.webmanifest`, `sw.js`, `icons/`: installable app + offline support
 - `.github/workflows/pages.yml`: deploys to GitHub Pages
