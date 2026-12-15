@@ -467,14 +467,9 @@
     }
     S.plats = kept;
     for (var k = 0; k < S.heads.length; k++) S.heads[k].standing = null;
-    // the blast also takes a few heads with it (about a third), but never the last one
-    var lose = Math.min(S.heads.length - 1, Math.ceil(S.heads.length / 3));
-    for (var q = 0; q < lose; q++) {
-      var vi = (Math.random() * S.heads.length) | 0;
-      popHead(S.heads[vi]);
-      S.heads.splice(vi, 1);
-    }
-    return lose;
+    // also wipe out the map just beyond the screen: push the next platform further down,
+    // leaving a long open stretch (heads keep falling and the screen catches up to the next platform)
+    S.nextY += spacing() * 3;
   }
 
   function collect(h, it) {
@@ -494,8 +489,7 @@
     } else if (it.type === 'slow') {
       S.slowT = 6; toast('Slow motion'); sfx.item();
     } else if (it.type === 'bomb') {
-      var lost = blast(); S.bonus += 10;
-      toast(lost ? 'BOOM! Lost ' + lost + (lost === 1 ? ' head' : ' heads') : 'BOOM!', 1.8);
+      blast(); S.bonus += 10; toast('BOOM!');
     } else if (it.type === 'rush') {
       S.rushT = 5; toast('Speed up!'); sfx.bad();
     }
