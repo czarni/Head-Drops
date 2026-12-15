@@ -523,7 +523,23 @@
       }
       if (waiting && topY < H * 0.5) waiting = false;
     }
-    S.boost += ((waiting ? 3.5 : 1) - S.boost) * Math.min(1, dt * 8);
+    // How fast? Fast enough that the next platform a head can land on arrives in about a third of a second,
+    // however far away it is (never slower than 520 px/s, never more than 800).
+    var boostTarget = 1;
+    if (waiting) {
+      var basePxs = Math.max(1, baseSpeed() * mult), dMin = 1e9;
+      for (var bi = 0; bi < S.heads.length; bi++) {
+        var bh = S.heads[bi], bBottom = Math.min(bh.y + bh.r, H), cand = S.nextY;
+        for (var bp = 0; bp < S.plats.length; bp++) {
+          var pp = S.plats[bp];
+          if (pp.y >= bBottom - 1 && pp.y < cand && !inGap(pp, bh.x, bh.r)) cand = pp.y;
+        }
+        if (cand - bBottom < dMin) dMin = cand - bBottom;
+      }
+      // a steady fast speed (not one that shrinks with distance, which would creep in and never arrive)
+      if (dMin > 6) boostTarget = clamp(clamp(dMin / 0.25, 520, 800) / basePxs, 1, 20);
+    }
+    S.boost += (boostTarget - S.boost) * Math.min(1, dt * 14);
     var scroll = baseScroll * S.boost;
     if (S.mode === 'playing') S.depth += baseScroll;     // distance and difficulty ignore the catch-up
     var tilt = S.mode === 'playing' ? getTilt() : 0;
