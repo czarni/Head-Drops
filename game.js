@@ -469,7 +469,7 @@
     for (var k = 0; k < S.heads.length; k++) S.heads[k].standing = null;
     // also wipe out the map just beyond the screen: push the next platform further down,
     // leaving a long open stretch (heads keep falling and the screen catches up to the next platform)
-    S.nextY += spacing() * 3;
+    S.nextY += spacing() * 8;
   }
 
   function collect(h, it) {
