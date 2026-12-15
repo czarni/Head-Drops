@@ -1,7 +1,7 @@
 // Offline support. Network-first: online you always get the newest files,
 // offline you get the last copy that was saved. Requests to other sites
 // (such as the leaderboard server) are never touched.
-const CACHE = 'head-drop-v3';
+const CACHE = 'head-drop-v4';
 const FILES = [
   './',
   './index.html',

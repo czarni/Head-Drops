@@ -13,9 +13,9 @@ iPhone's home screen like an app (a PWA), so no Mac, Xcode or Apple developer ac
 - Power-ups only work when you **tap** them (heads roll right through them):
   - **+** extra head (up to 6)
   - **Turtle** slow motion for 6 seconds
-  - **Bomb** shatters every platform on screen
+  - **Bomb** shatters every platform on screen, but the blast also takes about a third of your heads (never the last one)
   - **Skull** speeds the world up for 5 seconds (risky!)
-- **Scoring:** every head earns **10 points** each time it drops through a platform, so more heads means more points. Some power-ups add bonus points. The distance you've fallen is shown in meters under your score. The leaderboard ranks by points.
+- **Scoring & difficulty:** every head earns points each time it drops through a platform. It starts at **3** points per head and goes up by **1** every level (every 200 m), while the screen scrolls faster the longer you last, so more heads and a longer run both mean more points. Some power-ups add bonus points. Distance and level are shown under your score. The leaderboard ranks by points.
 - **Cat mode:** tap the "Enable cat mode" button on the menu to turn the heads into seven different cats (tabby, grey, black, calico, white, siamese, tuxedo). They meow when they pop. The setting is remembered on the device.
 - The game ends when every head has popped. Best score is saved on the device, and optionally to an online leaderboard (see below).
 

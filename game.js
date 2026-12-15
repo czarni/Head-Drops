@@ -353,9 +353,13 @@
   };
 
   function dist() { return Math.floor(S.depth / 12); }                 // distance in meters
-  function score() { return S.points + S.bonus; }                      // points: +10 per platform dropped through, plus pickups
+  function score() { return S.points + S.bonus; }                      // points from drops, plus pickups
+  var LEVEL_M = 200;                                                   // meters per level
+  function level() { return Math.floor(dist() / LEVEL_M); }
+  function dropPoints() { return 3 + level(); }                        // per head per platform: 3 at first, +1 every level
   function difficulty() { return Math.min(1, S.depth / 9000); }
-  function baseSpeed() { return 48 + 112 * (1 - Math.exp(-S.depth / 7000)); }
+  // Keeps getting faster the longer you last (no hard ceiling until 300 px/s).
+  function baseSpeed() { return Math.min(300, 48 + 112 * (1 - Math.exp(-S.depth / 5000)) + S.depth * 0.0035); }
 
   function makeHead(x, y, r) {
     var i = (Math.random() * 7) | 0;
@@ -411,7 +415,7 @@
 
   function newGame() {
     S.heads = []; S.plats = []; S.items = []; S.parts = []; S.debris = [];
-    S.depth = 0; S.bonus = 0; S.points = 0; S.floaters = []; S.boost = 1; S.time = 0; S.runTime = 0; S.slowT = 0; S.rushT = 0;
+    S.depth = 0; S.lastLevel = 0; S.bonus = 0; S.points = 0; S.floaters = []; S.boost = 1; S.time = 0; S.runTime = 0; S.slowT = 0; S.rushT = 0;
     S.shake = 0; S.flash = 0; S.overT = 0; S.newBest = false; S.toast = ''; S.toastT = 0;
     S.prevCenter = W / 2; S.platCount = 0;
     S.heads.push(makeHead(W / 2 - 34, 110, 18));
@@ -463,6 +467,14 @@
     }
     S.plats = kept;
     for (var k = 0; k < S.heads.length; k++) S.heads[k].standing = null;
+    // the blast also takes a few heads with it (about a third), but never the last one
+    var lose = Math.min(S.heads.length - 1, Math.ceil(S.heads.length / 3));
+    for (var q = 0; q < lose; q++) {
+      var vi = (Math.random() * S.heads.length) | 0;
+      popHead(S.heads[vi]);
+      S.heads.splice(vi, 1);
+    }
+    return lose;
   }
 
   function collect(h, it) {
@@ -482,7 +494,8 @@
     } else if (it.type === 'slow') {
       S.slowT = 6; toast('Slow motion'); sfx.item();
     } else if (it.type === 'bomb') {
-      toast('BOOM!'); blast(); S.bonus += 10;
+      var lost = blast(); S.bonus += 10;
+      toast(lost ? 'BOOM! Lost ' + lost + (lost === 1 ? ' head' : ' heads') : 'BOOM!', 1.8);
     } else if (it.type === 'rush') {
       S.rushT = 5; toast('Speed up!'); sfx.bad();
     }
@@ -542,6 +555,10 @@
     S.boost += (boostTarget - S.boost) * Math.min(1, dt * 14);
     var scroll = baseScroll * S.boost;
     if (S.mode === 'playing') S.depth += baseScroll;     // distance and difficulty ignore the catch-up
+    if (S.mode === 'playing' && level() > S.lastLevel) {
+      S.lastLevel = level();
+      if (!S.toastT || S.toastT < 0.4) toast('Level ' + (S.lastLevel + 1) + ' – ' + dropPoints() + ' pts per head', 1.4);
+    }
     var tilt = S.mode === 'playing' ? getTilt() : 0;
     var i, j;
 
@@ -592,13 +609,14 @@
       } else {
         h.standing = null;
       }
-      // +10 points every time a head drops through a platform, so more heads means more points
+      // points every time a head drops through a platform (worth more each level)
       if (!h.standing) {
         for (j = 0; j < S.plats.length; j++) {
           var dp = S.plats[j];
           if (prevCy <= dp.prevY + PLAT_T / 2 && h.y > dp.y + PLAT_T / 2) {
-            S.points += 10;
-            S.floaters.push({ x: h.x, y: h.y - h.r, t: 0, txt: '+10' });
+            var gain = dropPoints();
+            S.points += gain;
+            S.floaters.push({ x: h.x, y: h.y - h.r, t: 0, txt: '+' + gain });
           }
         }
       }
@@ -1006,7 +1024,7 @@
   function drawHUD() {
     var ty = safeTop + 15;
     textStroke(score() + ' pts', 12, ty, 17, '#fff', 'left');
-    text(dist() + ' m', 12, CEIL + 16, 13, 'rgba(255,255,255,0.75)', 'left', '700');
+    text(dist() + ' m  ·  Level ' + (level() + 1), 12, CEIL + 16, 13, 'rgba(255,255,255,0.75)', 'left', '700');
     textStroke('Heads: ' + S.heads.length, W - 12, ty, 15, '#ffd23f', 'right');
     // power-up timers
     var bx = W / 2 - 38;
@@ -1266,5 +1284,5 @@
   requestAnimationFrame(function (ts) { last = ts; requestAnimationFrame(frame); });
 
   // test hook
-  window.__hdrop = { openBoard: openBoard, getUI: function () { return UI; }, LB: LB, S: S, step: step, startGame: startGame, getTilt: getTilt, score: score, makePlatform: makePlatform };
+  window.__hdrop = { openBoard: openBoard, getUI: function () { return UI; }, LB: LB, S: S, step: step, startGame: startGame, getTilt: getTilt, score: score, makePlatform: makePlatform, collect: collect, level: level, dropPoints: dropPoints, baseSpeed: baseSpeed };
 })();
